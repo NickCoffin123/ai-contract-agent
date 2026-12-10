@@ -1,6 +1,6 @@
 import os
 
-from tools import get_contract
+from tools import get_contract, calculate_notice_deadline
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
@@ -12,13 +12,17 @@ if not api_key:
 
 client = genai.Client(api_key=api_key)
 config = types.GenerateContentConfig(
-    tools=[get_contract],
+    tools=[get_contract, calculate_notice_deadline],
     automatic_function_calling=types.AutomaticFunctionCallingConfig(
         disable=True
     )
 )
 
 history = []
+tool_registry = {
+    "get_contract":get_contract,
+    "calculate_notice_deadline":calculate_notice_deadline
+                 }
 
 while True :
     question = input("What would you like to ask? Type quit to exit: ").strip()
@@ -32,31 +36,48 @@ while True :
         "parts": [{"text": question}]
     })
 
+    count = 0
+
     while True:
+        if count >= 5:
+            print("Unable to return answer in allotted number of attempts.")
+            break
+        count += 1
         response = client.models.generate_content(
             model="gemini-3.5-flash-lite",
             contents=history,
             config=config
         )
 
-        if response.function_calls:
+        function_calls = response.function_calls
 
+        if function_calls:
             history.append(response.candidates[0].content)
 
-            for function_call in response.function_calls:
-                if function_call.name == "get_contract":
-                    company_name = function_call.args["company_name"]
-                    result = get_contract(company_name)
-                    function_response = types.Part.from_function_response(
-                        name=function_call.name,
-                        response={"result": result}
-                    )
-                    function_response.function_response.id = function_call.id
-                    history.append(
-                        types.Content(
-                            role="user",
-                            parts=[function_response]
-                        ))
+            function_responses = []
+
+            for function_call in function_calls:
+
+                function_call_name = function_call.name
+
+                if function_call_name:
+                    tool = tool_registry.get(function_call_name)
+
+                    if tool:
+                        arguments = function_call.args or {}
+                        result = tool(**arguments)
+                        function_response = types.Part.from_function_response(
+                            name=function_call_name,
+                            response={"result": result}
+                        )
+                        function_response.function_response.id = function_call.id
+                        function_responses.append(function_response)
+            history.append(
+                types.Content(
+                    role="user",
+                    parts=function_responses
+                ))
+
         else:
             history.append(response.candidates[0].content)
             print(response.text)
