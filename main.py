@@ -1,6 +1,6 @@
 import os
 
-from tools import get_contract, calculate_notice_deadline
+from tools import get_contract, calculate_notice_deadline, convert_currency
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
@@ -12,7 +12,7 @@ if not api_key:
 
 client = genai.Client(api_key=api_key)
 config = types.GenerateContentConfig(
-    tools=[get_contract, calculate_notice_deadline],
+    tools=[get_contract, calculate_notice_deadline, convert_currency],
     automatic_function_calling=types.AutomaticFunctionCallingConfig(
         disable=True
     )
@@ -21,7 +21,8 @@ config = types.GenerateContentConfig(
 history = []
 tool_registry = {
     "get_contract":get_contract,
-    "calculate_notice_deadline":calculate_notice_deadline
+    "calculate_notice_deadline":calculate_notice_deadline,
+    "convert_currency":convert_currency
                  }
 
 while True :
@@ -65,13 +66,24 @@ while True :
 
                     if tool:
                         arguments = function_call.args or {}
-                        result = tool(**arguments)
-                        function_response = types.Part.from_function_response(
-                            name=function_call_name,
-                            response={"result": result}
-                        )
-                        function_response.function_response.id = function_call.id
-                        function_responses.append(function_response)
+                        try:
+                            result = tool(**arguments)
+                        except Exception as error:
+                            result = {
+                                "success": False,
+                                "error": str(error)
+                            }
+                    else:
+                        result = {
+                            "success": False,
+                            "error": "Tool not found."
+                        }
+                    function_response = types.Part.from_function_response(
+                        name=function_call_name,
+                        response={"result": result}
+                    )
+                    function_response.function_response.id = function_call.id
+                    function_responses.append(function_response)
             history.append(
                 types.Content(
                     role="user",
