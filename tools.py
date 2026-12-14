@@ -4,12 +4,14 @@ from datetime import datetime, timedelta
 
 
 def get_contract(company_name: str) -> dict| None:
-    """Retrieves contract information for a specified company.
+    """Retrieves structured contract information for a specified company,
+including contract value, start date, expiration date, automatic renewal
+status, and renewal notice period.
 
-        Args:
-            company_name: The name of the company whose contract
-                should be retrieved.
-        """
+Use this tool for contract metadata and automatic renewal questions.
+The renewal notice period is not the termination notice period.
+Do not use this tool to answer questions about termination,
+confidentiality, or payment terms."""
     print(f"[TOOL EXECUTED] get_contract({company_name})")
     with open("contracts.json", "r") as file:
         contracts = json.load(file)

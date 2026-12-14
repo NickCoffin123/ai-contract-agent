@@ -6,7 +6,7 @@ from google import genai
 from google.genai import types
 from models import AgentResponse
 from pydantic import ValidationError
-from rag import build_document_index
+from rag import build_document_index, semantic_search
 
 load_dotenv()
 api_key = os.getenv("GEMINI_API_KEY")
@@ -14,9 +14,24 @@ if not api_key:
     raise ValueError("API key not provided")
 
 client = genai.Client(api_key=api_key)
-build_document_index(client)
+document_index = build_document_index(client)
+
+def search_contract_documents(query: str):
+    """Searches contract documents for relevant contractual clauses.
+
+Use this tool when answering questions about termination notice periods,
+confidentiality obligations, payment terms, or other contractual provisions.
+
+Include the company name and relevant contractual topic in the search query.
+Only use retrieved clauses belonging to the requested company.
+If no relevant clause is found, report that the information is unavailable
+rather than making assumptions."""
+    print(f"[TOOL EXECUTED] search_contract_documents()")
+
+    return semantic_search(client,query,document_index)
+
 config = types.GenerateContentConfig(
-    tools=[get_contract, calculate_notice_deadline, convert_currency],
+    tools=[get_contract, calculate_notice_deadline, convert_currency, search_contract_documents],
     automatic_function_calling=types.AutomaticFunctionCallingConfig(
         disable=True
     )
@@ -30,7 +45,8 @@ history = []
 tool_registry = {
     "get_contract":get_contract,
     "calculate_notice_deadline":calculate_notice_deadline,
-    "convert_currency":convert_currency
+    "convert_currency":convert_currency,
+    "search_contract_documents":search_contract_documents
                  }
 
 while True :
